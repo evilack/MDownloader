@@ -1,4 +1,5 @@
 import {StartHelperAvailability,RefreshHelperAvailability} from './helper-availability.js';
+import {ResolveCaptionOptions} from './local-captions-settings.js';
 const AlarmName='mdownloader-helper-availability';
 let Started=false,Updating,Again=false;
 const NeedsHelper=Saved=>!!(Saved.pickedDownloadFolder||Saved.localCaptions?.enabled||Saved.localCaptions?.engine&&Saved.localCaptions.engine!=='none');
@@ -15,8 +16,10 @@ export function StartHelperMonitor(){
  void Schedule().catch(()=>{});
 }
 /** Before a new job snapshots defaults, confirm a genuinely missing registration. */
-export async function RefreshHelperForDownload(){
- if(!await Configured())return;
+export async function RefreshHelperForDownload(CaptionOverride='inherit'){
+ const Saved=await chrome.storage.local.get(['pickedDownloadFolder','localCaptions']);
+ if(!Saved.pickedDownloadFolder && CaptionOverride!=='custom' &&
+  !ResolveCaptionOptions(Saved.localCaptions,CaptionOverride).enabled)return;
  let State=await RefreshHelperAvailability({force:true});
  for(let Count=0;Count<2&&State.reason==='missing'&&!State.confirmedMissing;Count++){
   await new Promise(Resolve=>setTimeout(Resolve,1100));State=await RefreshHelperAvailability({force:true});

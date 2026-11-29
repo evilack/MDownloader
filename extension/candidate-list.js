@@ -21,8 +21,10 @@ export function CreateCandidateList({ root: Root, mediaPreview: MediaPreview, sc
 	Status.before(CreatePlaybackHint({ getPage: () => Tab }));
 	const ScanButton = Root.querySelector('#scan') ?? document.querySelector('#scan');
 	const CountFormat = new Intl.NumberFormat(GetLocale());
-	const Announce = Message =>
+	let bPreserveStatus = false;
+	const Announce = (Message, PreserveDuringRefresh = false) =>
 	{
+		bPreserveStatus = PreserveDuringRefresh;
 		if (Status.textContent !== Message)
 		{
 			Status.textContent = Message;
@@ -34,6 +36,7 @@ export function CreateCandidateList({ root: Root, mediaPreview: MediaPreview, sc
 	let Tab;
 	let bRestricted = false;
 	let Generation = 0;
+	let PageRevision = 0;
 	let bRefreshNeeded = false;
 	let RefreshTimer;
 	let StopThumbnails;
@@ -131,6 +134,7 @@ export function CreateCandidateList({ root: Root, mediaPreview: MediaPreview, sc
 		}
 		bRefreshNeeded = false;
 		const Version = ++Generation;
+		const Revision = PageRevision;
 		const Completion = {};
 		Completion.promise = new Promise(Resolve =>
 		{
@@ -144,7 +148,7 @@ export function CreateCandidateList({ root: Root, mediaPreview: MediaPreview, sc
 		const ResumePreview = MediaPreview.isHoveringWithin(List);
 		// 자동 검사 중에는 마지막으로 확정한 결과를 유지합니다. 첫 검사와 사용자 요청만
 		// 진행 문구를 표시하여 같은 빈 결과를 수백 번 읽어도 안내 문구가 왕복하지 않게 합니다.
-		if (bManual || RenderSignature === undefined)
+		if (bManual || (RenderSignature === undefined && !bPreserveStatus))
 		{
 			Announce(Translate('view_scan_in_progress'));
 		}
@@ -181,7 +185,10 @@ export function CreateCandidateList({ root: Root, mediaPreview: MediaPreview, sc
 				return Announce(PermissionMessage ?? Translate('view_scan_restricted'));
 			}
 			const Supported = Result.candidates.filter(Item => Item.supported).length;
-			Announce(PermissionMessage ?? (Supported ? Translate('view_scan_found', CountFormat.format(Supported)) : Translate('view_scan_empty')));
+			if (!bPreserveStatus)
+			{
+				Announce(PermissionMessage ?? (Supported ? Translate('view_scan_found', CountFormat.format(Supported)) : Translate('view_scan_empty')));
+			}
 			const Signature = JSON.stringify([Tab.id, Result.candidates.map(Item => [Item.id, Item.mediaKey, Item.name,
 					Item.format, Item.supported, Item.serverPermission, Item.sitePermission, Item.playlistPath, Item.live])]);
 			if (Signature === RenderSignature)
@@ -211,11 +218,12 @@ export function CreateCandidateList({ root: Root, mediaPreview: MediaPreview, sc
     const DisplayName=Candidate.playlistPath?.split('/').slice(-RuntimePolicy.Detection.PlaylistPathDepth).join('/') ?? Candidate.name;
     if(Candidate.supported) {
      const Input={tabId:Tab.id,scanId:Result.scanId,candidateId:Candidate.id};
-     const RowContext={input:Input,generation:Version};
+     const RowContext={candidate:Candidate,input:Input,generation:Version,
+      isCurrent:()=>RowContext.generation===Generation};
      RowContexts.push(RowContext);
      const Thumbnail=PreviewTile(MediaPreview,async()=>{await WaitForScan();return SendRequest('previewCandidate',Input);},async()=>{await WaitForScan();return SendRequest('captureCandidatePreview',Input);});
      Thumbnails.set(Candidate.id,Thumbnail);
-     const Download=DownloadActions.CreateDownloadButton(Candidate,Input,()=>RowContext.generation===Generation,()=>{
+     RowContext.mountOptions=()=>{
       // Split panes clip inline options to the media list's scroll area.
       // Let the native dialog use the full panel viewport instead.
       if(List.closest('.panel-resizable')) return;
@@ -227,7 +235,19 @@ export function CreateCandidateList({ root: Root, mediaPreview: MediaPreview, sc
       return {container:Slot,dispose:()=>{
        Slot.remove();Download.removeAttribute('aria-controls');Download.removeAttribute('aria-expanded');
       }};
-     });
+     };
+     const Download = DownloadActions.CreateDownloadButton(Candidate, Input, RowContext.isCurrent,
+      RowContext.mountOptions, () => {
+       if (Revision !== PageRevision || Tab?.id !== Input.tabId) return;
+       const SameSource = Item => Item.supported && Item.mediaKey === Candidate.mediaKey && Item.format === Candidate.format;
+       const Matches = RowContexts.filter(Entry => SameSource(Entry.candidate));
+       const Replacement = Matches[0];
+       if (Candidate.mediaKey && Matches.length === 1 && Result.candidates.filter(SameSource).length === 1 &&
+        (!Replacement.candidate.serverPermission || Replacement.candidate.serverPermission === Candidate.serverPermission) &&
+        (!Replacement.candidate.sitePermission || Replacement.candidate.sitePermission === Candidate.sitePermission)) return Replacement;
+       Announce(Translate('candidate_changed'));
+      });
+     RowContext.button = Download;
      const Entry=CreateCandidateRow({...Candidate,displayName:DisplayName},{thumbnail:Thumbnail,download:Download,
       loadLink:async()=>{await WaitForScan();return SendRequest('candidateUrl',Input);},announce:Announce});
      RowContext.subtitleStatus=Entry.subtitleStatus;
@@ -260,7 +280,7 @@ export function CreateCandidateList({ root: Root, mediaPreview: MediaPreview, sc
 		}
 		catch (ErrorValue)
 		{
-			if (Version === Generation && (bManual || RenderSignature === undefined))
+			if (Version === Generation && !bPreserveStatus && (bManual || RenderSignature === undefined))
 			{
 				ShowJobStatuses();
 				Announce(ErrorText(ErrorValue));
@@ -313,6 +333,7 @@ export function CreateCandidateList({ root: Root, mediaPreview: MediaPreview, sc
 	function Invalidate()
 	{
 		Generation++;
+		PageRevision++;
 		clearTimeout(RefreshTimer);
 		RefreshTimer = undefined;
 		bRefreshNeeded = false;

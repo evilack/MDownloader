@@ -75,6 +75,9 @@
   "opt_folder_access_restored": {
     "message": "L’accès au dossier a été rétabli."
   },
+  "folder_handle_unavailable": {
+    "message": "Le navigateur n’a pas répondu lors de l’accès au dossier de téléchargement enregistré. Ouvrez les paramètres et choisissez de nouveau le dossier."
+  },
   "folder_access_required": {
     "message": "Ouvrez les options de l’extension et autorisez l’accès au dossier de téléchargement sélectionné."
   },

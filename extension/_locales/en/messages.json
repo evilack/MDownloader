@@ -75,6 +75,9 @@
   "opt_folder_access_restored": {
     "message": "Folder access restored."
   },
+  "folder_handle_unavailable": {
+    "message": "The browser did not respond for the saved download folder. Open Settings and choose the folder again."
+  },
   "folder_access_required": {
     "message": "Open extension options and grant access to the selected download folder."
   },

@@ -3,7 +3,7 @@ import Assert from 'node:assert/strict';
 import {setTimeout as Delay, setImmediate as Settle} from 'node:timers/promises';
 import {CreateCandidateList} from '../extension/candidate-list.js';
 import {RuntimePolicy} from '../extension/lib/runtime-policy.js';
-Test('keeps the settled empty state visible during background scans and avoids repeat announcements', async T =>
+function Fixture(T, Initial = [])
 {
 	const Event = () => ({listeners: [], addListener(Fn)
 		{
@@ -23,7 +23,8 @@ Test('keeps the settled empty state visible during background scans and avoids r
 			this.events = {};
 			this.values = [];
 			this.disabled = false;
-			this.classList = {add: () =>
+			this.dataset = {};
+			this.classList = {toggle() {}, add: () =>
 				{
 				}};
 		}
@@ -79,8 +80,12 @@ Test('keeps the settled empty state visible during background scans and avoids r
 		{
 		}};
 	const Changed = Event();
-	let Next = Promise.resolve({scanId: 'first', candidates: []});
+	globalThis.Image = Node;
+	globalThis.IntersectionObserver = class { observe() {} disconnect() {} };
+	let Next = Promise.resolve({scanId: 'first', candidates: Initial});
+	let DownloadResult = {ok: true, data: {state: 'started'}};
 	let Scans = 0;
+	const Downloads = [];
 	globalThis.chrome = {tabs: {query: async() => [{id: 8, windowId: 1}], onUpdated: Event(), onActivated: Event()},
 		storage: {onChanged: Changed}, downloads: {onChanged: Event(), onErased: Event()}, runtime: {sendMessage: async Message =>
 			{
@@ -88,10 +93,16 @@ Test('keeps the settled empty state visible during background scans and avoids r
 				{
 					Scans++;
 					return {ok: true, data: await Next};
-				}return {ok: true, data: []};
+				}
+				if (Message.type === 'enqueue')
+				{
+					Downloads.push(Message);
+					return DownloadResult;
+				}
+				return {ok: true, data: []};
 			}}};
 	const Root = {querySelector: Selector => Selector === '#candidates' ? List: Selector === '#scan' ? Button: Status};
-	const View = CreateCandidateList({root: Root, mediaPreview: {isHoveringWithin: () => false, close()
+	const View = CreateCandidateList({root: Root, mediaPreview: {isHoveringWithin: () => false, attach() {}, close()
 			{
 			}}});
 	T.after(async() =>
@@ -100,33 +111,101 @@ Test('keeps the settled empty state visible during background scans and avoids r
 		await Settle();
 		delete globalThis.chrome;
 		delete globalThis.document;
+		delete globalThis.Image;
+		delete globalThis.IntersectionObserver;
 	});
 	View.setEnabled(true);
+	return {Status, Button, List, Downloads, Changed, set next(Result) { Next = Result; },
+		set downloadResult(Result) { DownloadResult = Result; }, get scans() { return Scans; }};
+}
+
+Test('keeps the settled empty state visible during background scans and avoids repeat announcements', async T =>
+{
+	const F = Fixture(T);
+	const {Status, Button, Changed} = F;
 	await Settle();
 	Assert.equal(Status.textContent, 'view_scan_empty');
 	Status.values = [];
 	const Pending = Promise.withResolvers();
-	Next = Pending.promise;
+	F.next = Pending.promise;
 	Changed.fire({'network:8': {newValue: []}}, 'session');
 	await Delay(RuntimePolicy.Detection.RefreshDelayMs + 20);
-	Assert.equal(Scans, 2);
+	Assert.equal(F.scans, 2);
 	Assert.equal(Status.textContent, 'view_scan_empty', 'automatic scans must retain the stable status');
 	Assert.equal(Button.disabled, false, 'a background scan must not dim the refresh button');
 	Pending.resolve({scanId: 'second', candidates: []});
 	await Settle();
 	Assert.deepEqual(Status.values, [], 'unchanged results must not rewrite the live status region');
 	const Again = Promise.withResolvers();
-	Next = Again.promise;
+	F.next = Again.promise;
 	Changed.fire({'network:8': {newValue: []}}, 'session');
 	await Delay(RuntimePolicy.Detection.RefreshDelayMs + 20);
 	const Manual = Promise.withResolvers();
-	Next = Manual.promise;
+	F.next = Manual.promise;
 	Button.events.click();
 	Again.resolve({scanId: 'third', candidates: []});
 	await Settle();
-	Assert.equal(Scans, 4, 'a manual click during a background scan must be queued rather than lost');
+	Assert.equal(F.scans, 4, 'a manual click during a background scan must be queued rather than lost');
 	Assert.equal(Button.disabled, true, 'the user-requested scan still shows its busy state');
 	Manual.resolve({scanId: 'fourth', candidates: []});
 	await Settle();
 	Assert.equal(Button.disabled, false);
+});
+
+const Nodes = Node => [Node, ...Node.children.filter(Child => typeof Child === 'object').flatMap(Nodes)];
+const DownloadButtons = List => Nodes(List).filter(Node => Node.dataset.action === 'download');
+const Video = {id: 0, name: 'sample-film.mp4', mediaKey: 'selected-video', format: 'MP4', supported: true};
+const Additional = {...Video, name: 'trailer.mp4', mediaKey: 'another-video'};
+
+Test('a click during a changing scan downloads the selected media with its refreshed candidate ID', async T =>
+{
+	const F = Fixture(T, [Video]);
+	await Settle();
+	const Pending = Promise.withResolvers();
+	F.next = Pending.promise;
+	F.Changed.fire({'network:8': {newValue: []}}, 'session');
+	await Delay(RuntimePolicy.Detection.RefreshDelayMs + 20);
+	Assert.equal(F.scans, 2);
+	const [Before] = DownloadButtons(F.List);
+	Assert.ok(Before, 'the original video must still be actionable during the scan');
+	const Click = Before.events.click({});
+	Pending.resolve({scanId: 'second', candidates: [Additional, {...Video, id: 1}]});
+	await Click;
+	Assert.deepEqual(F.Downloads.map(({tabId, scanId, candidateId}) => ({tabId, scanId, candidateId})),
+		[{tabId: 8, scanId: 'second', candidateId: 1}]);
+});
+
+Test('a click during a scan does not download another medium that takes the same candidate ID', async T =>
+{
+	const F = Fixture(T, [Video]);
+	await Settle();
+	const Pending = Promise.withResolvers();
+	F.next = Pending.promise;
+	F.Changed.fire({'network:8': {newValue: []}}, 'session');
+	await Delay(RuntimePolicy.Detection.RefreshDelayMs + 20);
+	Assert.equal(F.scans, 2);
+	const [Before] = DownloadButtons(F.List);
+	const Click = Before.events.click({});
+	Pending.resolve({scanId: 'second', candidates: [Additional]});
+	await Click;
+	Assert.deepEqual(F.Downloads, []);
+	Assert.equal(F.Status.textContent, 'candidate_changed');
+});
+
+Test('an automatic scan does not overwrite a download error', async T =>
+{
+	const F = Fixture(T, [Video]);
+	await Settle();
+	F.downloadResult = {ok: false, error: {key: 'folder_handle_unavailable', args: []}};
+	await DownloadButtons(F.List)[0].events.click({});
+	Assert.equal(F.Status.textContent, 'folder_handle_unavailable');
+	F.next = Promise.resolve({scanId: 'second', candidates: [Video, Additional]});
+	F.Changed.fire({'network:8': {newValue: []}}, 'session');
+	await Delay(RuntimePolicy.Detection.RefreshDelayMs + 20);
+	Assert.equal(F.scans, 2);
+	Assert.equal(DownloadButtons(F.List).length, 2);
+	Assert.equal(F.Status.textContent, 'folder_handle_unavailable');
+	F.Button.events.click();
+	await Settle();
+	Assert.equal(F.Status.textContent, 'view_scan_found');
 });

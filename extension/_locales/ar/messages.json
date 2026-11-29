@@ -75,6 +75,9 @@
   "opt_folder_access_restored": {
     "message": "تمت استعادة الوصول إلى المجلد."
   },
+  "folder_handle_unavailable": {
+    "message": "لم يستجب المتصفح لمجلد التنزيل المحفوظ. افتح الإعدادات واختر المجلد مجددًا."
+  },
   "folder_access_required": {
     "message": "افتح خيارات الإضافة وامنح إذن الوصول إلى مجلد التنزيل المحدد."
   },

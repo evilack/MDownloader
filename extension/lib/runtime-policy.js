@@ -113,6 +113,7 @@ export const RuntimePolicy = Object.freeze({
 		BrowserLookupBatchSize: 16,
 		MaxLogEntries: 200,
 		MaxRememberedDenials: 64,
+		PickedFolderMetadataTimeoutMs: 10_000,
 	}),
 
 	// 긴 제목도 원본 파일명과 확장자를 포함할 수 있도록 길이 예산을 나눕니다.

@@ -75,6 +75,9 @@
   "opt_folder_access_restored": {
     "message": "Acesso à pasta restaurado."
   },
+  "folder_handle_unavailable": {
+    "message": "O navegador não respondeu ao acessar a pasta de downloads salva. Abra as configurações e selecione a pasta novamente."
+  },
   "folder_access_required": {
     "message": "Abra as opções da extensão e conceda acesso à pasta de downloads selecionada."
   },

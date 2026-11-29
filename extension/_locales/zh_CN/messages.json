@@ -75,6 +75,9 @@
   "opt_folder_access_restored": {
     "message": "已恢复文件夹访问权限。"
   },
+  "folder_handle_unavailable": {
+    "message": "浏览器未响应对已保存下载文件夹的访问请求。请打开设置并重新选择文件夹。"
+  },
   "folder_access_required": {
     "message": "请在扩展程序选项中授予对所选下载文件夹的访问权限。"
   },

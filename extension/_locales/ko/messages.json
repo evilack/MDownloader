@@ -75,6 +75,9 @@
   "opt_folder_access_restored": {
     "message": "폴더 접근 권한을 복원했습니다."
   },
+  "folder_handle_unavailable": {
+    "message": "브라우저가 저장된 다운로드 폴더에 응답하지 않았습니다. 설정에서 폴더를 다시 선택해 주세요."
+  },
   "folder_access_required": {
     "message": "확장 옵션에서 선택한 다운로드 폴더에 대한 접근을 허용해 주세요."
   },

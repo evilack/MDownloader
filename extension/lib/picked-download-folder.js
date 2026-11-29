@@ -2,6 +2,7 @@
  * 사용자가 승인한 디렉터리 핸들을 IndexedDB에 보관합니다. 각 작업은 등록 때 선택한 핸들을 기억하므로 다운로드 중 옵션을 바꿔도 대상이 뒤바뀌지 않습니다.
  */
 import { LocalizedError } from './i18n.js';
+import { RuntimePolicy } from './runtime-policy.js';
 const DatabaseName = 'mdownloader-download-folders';
 const DirectoryStore = 'directories';
 const WritePermission = { mode: 'readwrite' };
@@ -13,9 +14,31 @@ async function UseDirectoryStore(Mode, Run)
 	const Database = await new Promise((Resolve, Reject) =>
 	{
 		const Open = indexedDB.open(DatabaseName, 1);
-		Open.onupgradeneeded = () => Open.result.createObjectStore(DirectoryStore);
-		Open.onsuccess = () => Resolve(Open.result);
-		Open.onerror = () => Reject(Open.error);
+		let Abandoned = false;
+		const StopWaiting = () =>
+		{
+			Abandoned = true;
+			clearTimeout(Timeout);
+			Reject(new LocalizedError('opt_folder_read_failed'));
+		};
+		const Timeout = setTimeout(StopWaiting, RuntimePolicy.Jobs.PickedFolderMetadataTimeoutMs);
+		Open.onblocked = StopWaiting;
+		Open.onupgradeneeded = () =>
+		{
+			if (Abandoned) Open.transaction.abort();
+			else Open.result.createObjectStore(DirectoryStore);
+		};
+		Open.onsuccess = () =>
+		{
+			clearTimeout(Timeout);
+			if (Abandoned) Open.result.close();
+			else Resolve(Open.result);
+		};
+		Open.onerror = () =>
+		{
+			clearTimeout(Timeout);
+			Reject(Open.error);
+		};
 	});
 	try
 	{
@@ -34,14 +57,41 @@ async function UseDirectoryStore(Mode, Run)
 }
 
 export const ReadPickedFolder = Key => UseDirectoryStore('readonly', Store => Store.get(Key));
-export async function RememberPickedFolder(Handle)
+export async function RememberPickedFolder(Handle, ExistingKey)
 {
-	const Key = crypto.randomUUID();
-	await UseDirectoryStore('readwrite', Store => Store.add(Handle, Key));
+	const Key = ExistingKey ?? crypto.randomUUID();
+	await UseDirectoryStore('readwrite', Store => ExistingKey ? Store.put(Handle, Key) : Store.add(Handle, Key));
 	return Key;
 }
 
-export const HasPickedFolderAccess = async Handle => (await Handle?.queryPermission(WritePermission)) === 'granted';
+async function ReadFolderMetadata(Read)
+{
+	let Timer;
+	try
+	{
+		return await Promise.race([Read(), new Promise((_Resolve, Reject) =>
+		{
+			// Chrome can deserialize a handle whose subsequent metadata requests never settle.
+			Timer = setTimeout(() => Reject(new LocalizedError('folder_handle_unavailable')),
+				RuntimePolicy.Jobs.PickedFolderMetadataTimeoutMs);
+		})]);
+	}
+	finally { clearTimeout(Timer); }
+}
+
+export const HasPickedFolderAccess = async Handle => !!Handle &&
+	(await ReadFolderMetadata(() => Handle.queryPermission(WritePermission))) === 'granted';
+
+export async function IsSamePickedFolder(Handle, Previous)
+{
+	try { return await ReadFolderMetadata(() => Handle.isSameEntry(Previous)); }
+	catch (ErrorValue)
+	{
+		if (ErrorValue?.key !== 'folder_handle_unavailable') throw ErrorValue;
+		return undefined;
+	}
+}
+
 export const RestorePickedFolderAccess = async Handle => (await Handle.requestPermission(WritePermission)) === 'granted';
 export function PickDownloadFolder(StartIn)
 {

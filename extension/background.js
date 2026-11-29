@@ -103,7 +103,7 @@ async function Route(Message)
 			if (Item.format !== 'YOUTUBE') throw new LocalizedError('youtube_session_changed');
 			return DiscoverYoutube({...Item,tabId:Message.tabId});
 		}
-		case 'enqueue': await RefreshHelperForDownload();return Enqueue(Message);
+		case 'enqueue': await RefreshHelperForDownload(Message.captionOverride || 'inherit');return Enqueue(Message);
 		case 'jobs': return ListJobs(Message.requestIds, Message.mediaKeys);
 		case 'jobUrl': return JobUrl(Message.requestId);
 		case 'previewJob': return PreviewJob(Message.requestId);

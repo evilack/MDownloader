@@ -51,7 +51,7 @@ export function SettingsFeedback(Text, Error = false)
 }
 
 /** Presentation binds to the existing production handlers; it never synthesizes API results. */
-export async function BindSettingsUI()
+export async function BindSettingsUI(BindControls = () => {})
 {
  const Q=Id=>document.getElementById(Id), T=SettingsText;
  LocalizeSettingsMarkup();
@@ -80,6 +80,8 @@ export async function BindSettingsUI()
  for(const Link of document.querySelectorAll('[data-section]'))Link.addEventListener('click',Event=>{Event.preventDefault();SetSection(Link.dataset.section,true);});
  window.addEventListener('popstate',()=>SetSection(new URL(location.href).searchParams.get('section')));
  window.addEventListener('settings-navigate',Event=>SetSection(Event.detail?.section,true));
+ SetSection(new URL(location.href).searchParams.get('section'));
+ await BindControls();
  const UpdateFilename=()=>{Q('filename-example').textContent=FilenameExample(Q('use-page-title').checked,Q('use-download-date-time').checked);};
  for(const Id of ['use-page-title','use-download-date-time'])Q(Id).addEventListener('change',UpdateFilename);
  UpdateFilename();
@@ -153,5 +155,4 @@ export async function BindSettingsUI()
  });
  const Store=DistributionPolicy.flavor!=='development';Q('build-badge').textContent=Store?T('스토어판','Store build'):T('개발판','Development');Q('about-build').textContent=Store?T('공통 스토어판','Store release'):T('개발판 · 수동 설치','Development · Manual install');
  Q('about-policy').textContent=CanUseYoutube()?T('이 배포판에서는 YouTube 다운로드를 사용할 수 있습니다.','This distribution supports YouTube downloads.'):T('이 배포판에서는 YouTube 다운로드를 지원하지 않습니다.','This distribution does not support YouTube downloads.');Q('about-policy').classList.toggle('policy-emphasis',!CanUseYoutube());Q('youtube-caption-settings').hidden=!CanUseYoutube();
- SetSection(new URL(location.href).searchParams.get('section'));
 }

@@ -75,6 +75,9 @@
   "opt_folder_access_restored": {
     "message": "フォルダーへのアクセスが復元されました。"
   },
+  "folder_handle_unavailable": {
+    "message": "保存済みのダウンロードフォルダーへのアクセスにブラウザーが応答しませんでした。設定を開いてフォルダーを選び直してください。"
+  },
   "folder_access_required": {
     "message": "拡張機能のオプションで、選択したダウンロードフォルダーへのアクセスを許可してください。"
   },

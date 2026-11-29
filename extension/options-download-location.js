@@ -4,7 +4,7 @@
  */
 import { NormalizeDownloadFolder } from './lib/download-folder.js';
 import {
-	HasPickedFolderAccess, PickDownloadFolder, ReadPickedFolder, RememberPickedFolder, RestorePickedFolderAccess,
+	HasPickedFolderAccess, IsSamePickedFolder, PickDownloadFolder, ReadPickedFolder, RememberPickedFolder, RestorePickedFolderAccess,
 } from './lib/picked-download-folder.js';
 import { Translate } from './lib/i18n.js';
 import { SetDownloadLocation } from './lib/settings.js';
@@ -22,17 +22,40 @@ export async function BindDownloadLocation(DownloadFolder, PickedFolderKey, Befo
 	const Status = document.querySelector('#download-folder-status');
 	let PickedFolder;
 	let CurrentPickedKey = PickedFolderKey ?? '';
+	let FolderUnavailable = false;
+	const FolderError = (ErrorValue, Fallback) => Translate(ErrorValue?.key === 'folder_handle_unavailable' ? ErrorValue.key : Fallback);
 	window.addEventListener?.('download-location-default',()=>{
-		CurrentPickedKey='';PickedFolder=undefined;Input.value='';Input.setCustomValidity('');
+		CurrentPickedKey='';PickedFolder=undefined;FolderUnavailable=false;Input.value='';Input.setCustomValidity('');
 		void DisplayPickedFolder();Status.textContent=Translate('opt_default_folder_saved');
 	});
 	async function DisplayPickedFolder()
 	{
-		Selected.hidden = !PickedFolder;
-		Selected.textContent = PickedFolder ? Translate('opt_picked_folder', PickedFolder.name) : '';
-		Restore.hidden = !PickedFolder || await HasPickedFolderAccess(PickedFolder);
+		const Handle = PickedFolder;
+		Selected.hidden = !Handle;
+		Selected.textContent = Handle ? Translate('opt_picked_folder', Handle.name) : '';
+		Restore.hidden = true;
 		Default.hidden = false;
-		Input.placeholder = PickedFolder ? PickedFolder.name : Translate('opt_default_folder');
+		Input.placeholder = Handle ? Handle.name : Translate('opt_default_folder');
+		if (!Handle) return false;
+		try
+		{
+			const Allowed = await HasPickedFolderAccess(Handle);
+			if (PickedFolder === Handle)
+			{
+				FolderUnavailable = false;
+				Restore.hidden = Allowed;
+			}
+			return PickedFolder === Handle && Allowed;
+		}
+		catch (ErrorValue)
+		{
+			if (PickedFolder === Handle && ErrorValue?.key === 'folder_handle_unavailable')
+			{
+				FolderUnavailable = true;
+				PickedFolder = undefined;
+			}
+			throw ErrorValue;
+		}
 	}
 
 	function SetBusy(Busy)
@@ -71,21 +94,20 @@ export async function BindDownloadLocation(DownloadFolder, PickedFolderKey, Befo
 			// Selecting a native folder clears the relative input. Confirming that
 			// selection must not interpret the empty input as a default reset.
 			const KeepPicked = !!CurrentPickedKey && !Folder;
-			if (KeepPicked && !await HasPickedFolderAccess(PickedFolder))
+			if (KeepPicked && !await DisplayPickedFolder())
 			{
-				await DisplayPickedFolder();
-				Status.textContent = Translate('folder_access_required');
+				Status.textContent = Translate(FolderUnavailable ? 'folder_handle_unavailable' : 'folder_access_required');
 				return;
 			}
 			await SetDownloadLocation(Folder, KeepPicked ? CurrentPickedKey : '');
-			if (!KeepPicked) { PickedFolder = undefined; CurrentPickedKey = ''; }
+			if (!KeepPicked) { PickedFolder = undefined; CurrentPickedKey = ''; FolderUnavailable = false; }
 			await DisplayPickedFolder();
 			Input.value = Folder;
 			Status.textContent = Translate(KeepPicked || Folder ? 'opt_folder_saved' : 'opt_default_folder_saved');
 		}
-		catch
+		catch (ErrorValue)
 		{
-			Status.textContent = Translate('opt_folder_save_failed');
+			Status.textContent = FolderError(ErrorValue, 'opt_folder_save_failed');
 		}
 		finally
 		{
@@ -106,8 +128,8 @@ export async function BindDownloadLocation(DownloadFolder, PickedFolderKey, Befo
 				return;
 			}
 			// The native Explorer link and existing jobs refer to this saved key.
-			const SameFolder = CurrentPickedKey && PickedFolder && await Directory.isSameEntry(PickedFolder);
-			const Key = SameFolder ? CurrentPickedKey : await RememberPickedFolder(Directory);
+			const SameFolder = CurrentPickedKey && PickedFolder && await IsSamePickedFolder(Directory, PickedFolder);
+			const Key = await RememberPickedFolder(Directory, SameFolder ? CurrentPickedKey : undefined);
 			await SetDownloadLocation('', Key);
 			CurrentPickedKey = Key;
 			PickedFolder = Directory;
@@ -120,7 +142,7 @@ export async function BindDownloadLocation(DownloadFolder, PickedFolderKey, Befo
 		{
 			if (ErrorValue.name !== 'AbortError')
 			{
-				Status.textContent = Translate('opt_folder_picker_failed');
+				Status.textContent = FolderError(ErrorValue, 'opt_folder_picker_failed');
 			}
 		}
 		finally
@@ -134,7 +156,7 @@ export async function BindDownloadLocation(DownloadFolder, PickedFolderKey, Befo
 		try
 		{
 			await SetDownloadLocation('');
-			CurrentPickedKey = ''; PickedFolder = undefined;
+			CurrentPickedKey = ''; PickedFolder = undefined; FolderUnavailable = false;
 			Input.value = ''; Input.setCustomValidity('');
 			await DisplayPickedFolder();
 			Status.textContent = Translate('opt_default_folder_saved');
@@ -151,9 +173,9 @@ export async function BindDownloadLocation(DownloadFolder, PickedFolderKey, Befo
 			await DisplayPickedFolder();
 			Status.textContent = Translate(bGranted ? 'opt_folder_access_restored' : 'folder_access_required');
 		}
-		catch
+		catch (ErrorValue)
 		{
-			Status.textContent = Translate('folder_access_required');
+			Status.textContent = FolderError(ErrorValue, 'folder_access_required');
 		}
 		finally
 		{
@@ -162,18 +184,18 @@ export async function BindDownloadLocation(DownloadFolder, PickedFolderKey, Befo
 	});
 	if (PickedFolderKey)
 	{
+		SetBusy(true);
 		try
 		{
 			PickedFolder = await ReadPickedFolder(PickedFolderKey);
-			await DisplayPickedFolder();
-			if (!PickedFolder || !Restore.hidden)
+			if (!await DisplayPickedFolder())
 			{
 				Status.textContent = Translate('folder_access_required');
 			}
 		}
-		catch
+		catch (ErrorValue)
 		{
-			Status.textContent = Translate('opt_folder_read_failed');
+			Status.textContent = FolderError(ErrorValue, 'opt_folder_read_failed');
 		}
 	}
 	else await DisplayPickedFolder();

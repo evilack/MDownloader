@@ -24,10 +24,6 @@ const Settings = await GetSettings(Object.values(SettingKeys)).catch(() => null)
 // 한꺼번에 읽은 설정에서 언어 값을 넘겨 시작할 때 같은 값을 다시 조회하지 않습니다.
 await InitializeLocale(Settings?.[SettingKeys.language] ?? AUTO_LANGUAGE);
 LocalizePage();
-await BindTranslationSettings().catch(() =>
-{
-	document.querySelector('#translation-status').textContent = Translate('translation_error');
-});
 function BindLanguagePicker()
 {
 	const Select = document.querySelector('#language');
@@ -105,27 +101,34 @@ function BindToggles(Settings, StatusSelector, Toggles)
 	}
 }
 
-BindLanguagePicker();
-BindNotificationOptions(Settings);
-if (CanUseYoutube())
+async function BindSettingsControls()
 {
-	document.querySelector('#youtube-caption-settings').hidden = false;
-	BindToggles(Settings, '#youtube-caption-settings-status', [[SettingKeys.includeYoutubeAutoCaptions, '#include-youtube-auto-captions', 'opt_youtube_auto_captions']]);
+	await BindTranslationSettings().catch(() =>
+	{
+		document.querySelector('#translation-status').textContent = Translate('translation_error');
+	});
+	BindLanguagePicker();
+	BindNotificationOptions(Settings);
+	if (CanUseYoutube())
+	{
+		document.querySelector('#youtube-caption-settings').hidden = false;
+		BindToggles(Settings, '#youtube-caption-settings-status', [[SettingKeys.includeYoutubeAutoCaptions, '#include-youtube-auto-captions', 'opt_youtube_auto_captions']]);
+	}
+	await BindDownloadLocation(Settings?.[SettingKeys.downloadFolder], Settings?.[SettingKeys.pickedDownloadFolder], BeforePickDownloadFolder);
+	BindToggles(Settings, '#debug-status', [
+		[SettingKeys.debugLogging, '#debug-logging', 'opt_debug_logging'],
+		[SettingKeys.debugDownloads, '#debug-downloads', 'opt_debug'],
+		[SettingKeys.usePageTitle, '#use-page-title', 'opt_page_title_short'],
+		[SettingKeys.useDownloadDateTime, '#use-download-date-time', 'opt_download_date_time'],
+	]);
+	BindToggles(Settings, '#panel-settings-status', [[SettingKeys.showPanelMedia, '#show-panel-media', 'opt_show_panel_media'],[SettingKeys.showPanelMediaResize, '#show-panel-media-resize', 'opt_show_panel_media_resize']]);
+	BindDownloadLog(Settings?.[SettingKeys.logDownloads]);
+	document.querySelector('#debug-logging-help').textContent = Translate('opt_debug_logging_help', new Intl.NumberFormat(GetLocale()).format(RuntimePolicy.Debug.MaxEntries));
+	BindNetworkAccess(document.querySelector('#network-form'));
+	await BindLocalCaptionSettings();
 }
-await BindDownloadLocation(Settings?.[SettingKeys.downloadFolder], Settings?.[SettingKeys.pickedDownloadFolder], BeforePickDownloadFolder);
-BindToggles(Settings, '#debug-status', [
-	[SettingKeys.debugLogging, '#debug-logging', 'opt_debug_logging'],
-	[SettingKeys.debugDownloads, '#debug-downloads', 'opt_debug'],
-	[SettingKeys.usePageTitle, '#use-page-title', 'opt_page_title_short'],
-	[SettingKeys.useDownloadDateTime, '#use-download-date-time', 'opt_download_date_time'],
-]);
-BindToggles(Settings, '#panel-settings-status', [[SettingKeys.showPanelMedia, '#show-panel-media', 'opt_show_panel_media'],[SettingKeys.showPanelMediaResize, '#show-panel-media-resize', 'opt_show_panel_media_resize']]);
-BindDownloadLog(Settings?.[SettingKeys.logDownloads]);
-document.querySelector('#debug-logging-help').textContent = Translate('opt_debug_logging_help', new Intl.NumberFormat(GetLocale()).format(RuntimePolicy.Debug.MaxEntries));
-BindNetworkAccess(document.querySelector('#network-form'));
 document.querySelector('#version').textContent = chrome.runtime.getManifest().version;
 document.querySelector('#reload-extension').addEventListener('click', () => chrome.runtime.reload());
-await BindLocalCaptionSettings();
-await BindSettingsUI();
+await BindSettingsUI(BindSettingsControls);
 BindHelperRemovalNotice();
 void BindHelperSettings();

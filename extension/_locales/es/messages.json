@@ -75,6 +75,9 @@
   "opt_folder_access_restored": {
     "message": "Se restauró el acceso a la carpeta."
   },
+  "folder_handle_unavailable": {
+    "message": "El navegador no respondió al acceder a la carpeta de descargas guardada. Abre Ajustes y vuelve a elegir la carpeta."
+  },
   "folder_access_required": {
     "message": "Abre las opciones de la extensión y concede acceso a la carpeta de descarga seleccionada."
   },
