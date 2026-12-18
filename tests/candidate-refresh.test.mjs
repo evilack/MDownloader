@@ -157,6 +157,16 @@ const DownloadButtons = List => Nodes(List).filter(Node => Node.dataset.action =
 const Video = {id: 0, name: 'sample-film.mp4', mediaKey: 'selected-video', format: 'MP4', supported: true};
 const Additional = {...Video, name: 'trailer.mp4', mediaKey: 'another-video'};
 
+Test('hides unidentified media without renumbering the downloadable video', async T =>
+{
+	const F = Fixture(T, [{id: 0, name: 'media', format: 'UNKNOWN', supported: false}, {...Video, id: 1}]);
+	await Settle();
+	Assert.equal(F.List.children[0].children.length, 1);
+	const [Button] = DownloadButtons(F.List);
+	await Button.events.click({});
+	Assert.equal(F.Downloads[0].candidateId, 1);
+});
+
 Test('a click during a changing scan downloads the selected media with its refreshed candidate ID', async T =>
 {
 	const F = Fixture(T, [Video]);

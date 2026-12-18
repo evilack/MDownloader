@@ -40,9 +40,12 @@ async function MediaJobKey(Page, Url)
 	return Array.from(new Uint8Array(Digest), Byte => Byte.toString(16).padStart(2, '0')).join('');
 }
 
-function CollectVideos(MaxPlaylists, ExcludedSelector, SourcePlayerSelector)
+function CollectVideos(MaxPlaylists, ExcludedSelector, SourcePlayerSelector, WaitMs = 0)
 {
 	const Playlists = [];
+	const IsPlaylist = Entry => (Entry.initiatorType === 'xmlhttprequest' || Entry.initiatorType === 'fetch') &&
+		(Entry.responseStatus === 200 || Entry.responseStatus === 206) &&
+		/^https?:\/\/[^?#]+\.(m3u8|mpd)(?:[?#]|$)/i.test(Entry.name);
 	// 같은 출처의 플레이어 프레임에서도 브라우저가 완료한 리소스 요청을 읽을 수 있습니다.
 	const Frames = [window];
 	for (const Frame of Frames)
@@ -58,9 +61,7 @@ function CollectVideos(MaxPlaylists, ExcludedSelector, SourcePlayerSelector)
 				{
 					const Entry = Entries[Index];
 					if ((Entry.startTime ?? 0) >= (Frame.MDownloaderMediaPage?.since ?? 0) &&
-					(Entry.initiatorType === 'xmlhttprequest' || Entry.initiatorType === 'fetch') &&
-					(Entry.responseStatus === 200 || Entry.responseStatus === 206) &&
-					/^https?:\/\/[^?#]+\.(m3u8|mpd)(?:[?#]|$)/i.test(Entry.name) && !FrameUrls.has(Entry.name))
+					IsPlaylist(Entry) && !FrameUrls.has(Entry.name))
 					{
 						FrameUrls.add(Entry.name);
 						Playlists.push([Entry.name, Frame.performance.timeOrigin]);
@@ -86,6 +87,27 @@ function CollectVideos(MaxPlaylists, ExcludedSelector, SourcePlayerSelector)
 	// 선언된 소스가 있는 요소는 정지/로딩 중이어도 남겨 소유권을 추측하지 않습니다.
 	const SourcePlayers = Players.filter(Player => (!SourceExclusion || !Player.closest(SourceExclusion)) &&
 		(Player.currentSrc || Player.srcObject || Player.getAttribute?.('src') || Player.querySelector?.('source[src]')));
+	// Blob 주소가 먼저 설정되고 재생목록 응답이 늦게 끝나는 경우 첫 검색에서 한 번만 기다립니다.
+	const Player = SourcePlayers.length === 1 ? SourcePlayers[0] : null;
+	if (WaitMs && !Playlists.length && Player && MainPlayers.includes(Player) && Player.readyState === 0 &&
+		!Player.error && (Player.currentSrc || Player.src)?.startsWith('blob:') && !globalThis.MDownloaderMediaPage?.previewOnly)
+	{
+		return new Promise(Resolve =>
+		{
+			const Observer = new PerformanceObserver(List =>
+			{
+				if (List.getEntries().some(IsPlaylist)) Finish();
+			});
+			const Timer = setTimeout(Finish, WaitMs);
+			function Finish()
+			{
+				clearTimeout(Timer);
+				Observer.disconnect();
+				Resolve(CollectVideos(MaxPlaylists, ExcludedSelector, SourcePlayerSelector));
+			}
+			Observer.observe({type: 'resource'});
+		});
+	}
 	const SourceUrls = Player => [Player.currentSrc, Player.hasAttribute('src') ? Player.src : '',
 		...[...Player.querySelectorAll('source[src]')].map(Source => Source.src)].filter(Boolean);
 	return {
@@ -144,11 +166,11 @@ async function YoutubeBroadcastInDocument(TabId, DocumentId, Page, VideoId)
 	catch {return {};}
 }
 
-export async function FindMedia(TabId)
+export async function FindMedia(TabId, WaitMs = 0)
 {
 	// Chrome은 주입할 함수를 직렬화합니다. 모듈의 설정값은 함수 밖에 두고 호출 인자로 넘깁니다.
 	const [Frame] = await chrome.scripting.executeScript({
-		target: { tabId: TabId }, func: CollectVideos, args: [MaxPlaybackObservations, RuntimePolicy.Detection.AuxiliaryPlayerSelector, RuntimePolicy.Detection.SourcePlayerSelector],
+		target: { tabId: TabId }, func: CollectVideos, args: [MaxPlaybackObservations, RuntimePolicy.Detection.AuxiliaryPlayerSelector, RuntimePolicy.Detection.SourcePlayerSelector, WaitMs],
 	});
 	const { page: Page, sources: Sources, playlists: Playlists } = Frame.result;
 	if (YoutubeSourceBlocked({page: Page})) return {documentId: Frame.documentId, page: Page, observed: [], items: []};
@@ -384,7 +406,7 @@ export async function Scan(TabId, Scope)
 {
 	try
 	{
-		const Result = await FindMedia(TabId);
+		const Result = await FindMedia(TabId, RuntimePolicy.Detection.InitialPlaylistWaitMs);
 		if (!Result)
 		{
 			return { restricted: true };

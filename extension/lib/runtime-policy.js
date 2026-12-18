@@ -20,6 +20,7 @@ export const RuntimePolicy = Object.freeze({
 	Detection: Object.freeze({
 		MaxUrlChars: 8192,
 		RefreshDelayMs: 150,
+		InitialPlaylistWaitMs: 3000,
 		PlaylistPathDepth: 3,
 		MaxObservedMedia: 64,
 		MaxMediaContextUrls: 256,

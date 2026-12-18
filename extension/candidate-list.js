@@ -184,12 +184,13 @@ export function CreateCandidateList({ root: Root, mediaPreview: MediaPreview, sc
 				ShowJobStatuses();
 				return Announce(PermissionMessage ?? Translate('view_scan_restricted'));
 			}
-			const Supported = Result.candidates.filter(Item => Item.supported).length;
+			const Visible = Result.candidates.filter(Item => Item.supported || Item.format !== MediaFormat.Unknown);
+			const Supported = Visible.filter(Item => Item.supported).length;
 			if (!bPreserveStatus)
 			{
 				Announce(PermissionMessage ?? (Supported ? Translate('view_scan_found', CountFormat.format(Supported)) : Translate('view_scan_empty')));
 			}
-			const Signature = JSON.stringify([Tab.id, Result.candidates.map(Item => [Item.id, Item.mediaKey, Item.name,
+			const Signature = JSON.stringify([Tab.id, Visible.map(Item => [Item.id, Item.mediaKey, Item.name,
 					Item.format, Item.supported, Item.serverPermission, Item.sitePermission, Item.playlistPath, Item.live])]);
 			if (Signature === RenderSignature)
 			{
@@ -212,7 +213,7 @@ export function CreateCandidateList({ root: Root, mediaPreview: MediaPreview, sc
 			const Candidates = document.createDocumentFragment();
 			const Badges = new Map();
 			const Thumbnails = new Map();
-			for (const Candidate of Result.candidates)
+			for (const Candidate of Visible)
 			{
     let Row;
     const DisplayName=Candidate.playlistPath?.split('/').slice(-RuntimePolicy.Detection.PlaylistPathDepth).join('/') ?? Candidate.name;

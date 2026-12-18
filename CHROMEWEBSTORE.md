@@ -1,6 +1,6 @@
 # Chrome Web Store Listing — M Downloader
 
-Last updated: 2026-11-29.
+Last updated: 2026-12-18.
 
 ## Store listing
 
@@ -86,6 +86,7 @@ On 2026-11-12, an isolated Chrome for Testing profile loaded the packaged Chrome
 
 | Version | Date | Change | Status |
 |---|---|---|---|
+| 0.2.50 | 2026-12-18 | Detect delayed HLS playlists and hide unidentified media from the download list | Submitted to Chrome and Edge for review |
 | 0.2.49 | 2026-11-29 | Recover downloads when a saved folder stops responding, preserve download errors during rescans, and keep Settings navigation usable during loading | Release preparation |
 | 0.2.48 | 2026-11-16 | Select an already saved file in Windows Explorer on the first click without a second folder picker (helper 9.2) | Store update prepared |
 | 0.2.47 | 2026-11-16 | Prevent repeated HLS detection errors after the extension reloads | Submitted to Chrome and Edge |

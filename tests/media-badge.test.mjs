@@ -51,7 +51,7 @@ Test('updates a per-tab badge from deduplicated media and ignores results overta
 				Collections++;
 				return GetFrame();
 			} },
-		storage: { onChanged: Event(), session: {
+		storage: { local: { getKeys: async () => [], get: async () => ({}) }, onChanged: Event(), session: {
 				get: async Key => ({ [Key]: Key === NetworkKey ? Observed : Saved[Key] }),
 				set: async Values => Object.assign(Saved, Values),
 			} },
